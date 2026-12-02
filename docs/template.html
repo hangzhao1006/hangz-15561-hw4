@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wrist IMU Action Recognition</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Recognising 27 arm and body movements from a wrist-worn accelerometer and gyroscope: random forest vs 1-D CNN vs a non-AI template matcher, evaluated on unseen people.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one reading column (~68ch) with figures allowed to widen to 960px; a lab-notebook feel built on sensor-trace motifs. */
+:root {
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --ink: #142030;
+  --ink-2: #566272;
+  --line: #dbe2ea;
+  --accent: #1b64be;
+  --accent-soft: #e3eefb;
+  --cnn: #257de0;
+  --rf: #f47230;
+  --dtw: #00a888;
+  --base: #c2c2c2;
+  --good: #006c10;
+  --bad: #b3261e;
+  --plate: #ffffff;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --step--1: 0.85rem;
+  --step-0: 1rem;
+  --step-1: 1.2rem;
+  --step-2: 1.55rem;
+  --step-3: 2.1rem;
+  --step-4: 2.9rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e141b; --surface: #16202b; --ink: #e5ecf3; --ink-2: #9aa7b5; --line: #29364a;
+    --accent: #6aabf1; --accent-soft: #17304d; --cnn: #338ced; --rf: #e76624; --dtw: #00a888;
+    --base: #474747; --good: #53c556; --bad: #f28b82; --plate: #f4f6f8; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e141b; --surface: #16202b; --ink: #e5ecf3; --ink-2: #9aa7b5; --line: #29364a;
+  --accent: #6aabf1; --accent-soft: #17304d; --cnn: #338ced; --rf: #e76624; --dtw: #00a888;
+  --base: #474747; --good: #53c556; --bad: #f28b82; --plate: #f4f6f8; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 400 var(--step-0)/1.65 var(--font-body);
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.wrap { max-width: 960px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.col { max-width: 68ch; }
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.15; text-wrap: balance; margin: 0; }
+h1 { font-size: var(--step-4); font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: var(--step-3); font-weight: 600; letter-spacing: -0.01em; }
+h3 { font-size: var(--step-1); font-weight: 600; }
+p { margin: 0; }
+.mono, code, .num { font-family: var(--font-mono); }
+code { font-size: 0.88em; background: var(--accent-soft); padding: 0.1em 0.35em; border-radius: 4px; }
+.num { font-variant-numeric: tabular-nums; }
+.eyebrow { font: 500 var(--step--1)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-2); }
+
+/* top bar */
+.topbar { border-bottom: 1px solid var(--line); background: var(--surface); }
+.topbar .wrap { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding-block: 10px; font-size: var(--step--1); }
+.topbar strong { font-family: var(--font-display); font-weight: 600; margin-right: auto; }
+.topbar a { color: var(--ink-2); text-decoration: none; }
+.topbar a:hover { color: var(--accent); }
+
+/* hero */
+.hero { padding-block: 56px 40px; display: grid; gap: 22px; }
+.hero .lead { font-size: var(--step-1); color: var(--ink-2); max-width: 60ch; }
+.trace { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 10px; }
+.trace svg { width: 100%; height: auto; display: block; }
+.trace .cap { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; font: 400 var(--step--1)/1.4 var(--font-mono); color: var(--ink-2); margin-top: 6px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 2px; }
+.tile .v { font: 600 var(--step-3)/1.1 var(--font-display); }
+.tile .k { font-size: var(--step--1); color: var(--ink-2); }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+
+/* sections */
+section { padding-block: 44px; border-top: 1px solid var(--line); }
+section > .wrap { display: grid; gap: 18px; }
+.stack { display: grid; gap: 14px; }
+ul.clean { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+.callout { background: var(--accent-soft); border-radius: 10px; padding: 14px 18px; }
+.callout p + p { margin-top: 8px; }
+
+figure { margin: 0; display: grid; gap: 8px; }
+figure .plate { background: var(--plate); border-radius: 10px; padding: 12px; border: 1px solid var(--line); }
+figcaption { font-size: var(--step--1); color: var(--ink-2); max-width: 80ch; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; }
+.card h3 { display: flex; align-items: center; gap: 8px; }
+.card .tag { font: 500 0.72rem/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; justify-self: start; }
+.card p, .card li { font-size: 0.95rem; }
+
+.tablebox { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 var(--step--1)/1.3 var(--font-mono); color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.r, th.r { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.hl td { background: var(--accent-soft); }
+.ok { color: var(--good); font-weight: 500; }
+.no { color: var(--bad); font-weight: 500; }
+
+/* headline bar chart */
+.bars { display: grid; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.bar { display: grid; grid-template-columns: minmax(120px, 230px) 1fr; gap: 12px; align-items: center; }
+.bar .lab { font-size: 0.9rem; }
+.bar .lab small { display: block; color: var(--ink-2); font-size: 0.78rem; }
+.track { position: relative; height: 22px; }
+.track .fill { position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 0 4px 4px 0; }
+.track .ci { position: absolute; top: 50%; height: 0; border-top: 1.5px solid var(--ink); }
+.track .ci::before, .track .ci::after { content: ""; position: absolute; top: -5px; height: 9px; border-left: 1.5px solid var(--ink); }
+.track .ci::before { left: 0; } .track .ci::after { right: 0; }
+.track .val { position: absolute; top: 0; font: 500 0.82rem/22px var(--font-mono); padding-left: 8px; white-space: nowrap; }
+.bar:hover .fill { filter: brightness(1.08); }
+.axis { display: grid; grid-template-columns: minmax(120px, 230px) 1fr; gap: 12px; }
+.axis .ticks { position: relative; height: 18px; border-top: 1px solid var(--base); font: 400 0.72rem/18px var(--font-mono); color: var(--ink-2); }
+.axis .ticks span { position: absolute; transform: translateX(-50%); }
+@media (max-width: 560px) {
+  .bar, .axis { grid-template-columns: 1fr; gap: 4px; }
+  .axis > :first-child { display: none; }
+  h1 { font-size: var(--step-3); }
+  h2 { font-size: var(--step-2); }
+}
+
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; counter-reset: s; }
+.flow div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 0.9rem; }
+.flow div::before { counter-increment: s; content: "Step " counter(s); display: block; font: 500 0.72rem/1.4 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); margin-bottom: 4px; }
+.flow div.test { border-color: var(--accent); }
+
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; }
+summary { cursor: pointer; font-weight: 500; }
+details[open] summary { margin-bottom: 10px; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 400 0.85rem/1.55 var(--font-mono); margin: 0; }
+footer { border-top: 1px solid var(--line); padding-block: 28px 48px; color: var(--ink-2); font-size: var(--step--1); }
+footer .wrap { display: grid; gap: 6px; }
+@media (prefers-reduced-motion: no-preference) { .track .fill { transition: filter .15s; } }
+</style>
+</head>
+<body>
+
+<header class="topbar"><div class="wrap">
+  <strong>Wrist IMU Action Recognition</strong>
+  <a href="#problem">Problem</a><a href="#data">Data</a><a href="#models">Models</a>
+  <a href="#evaluation">Evaluation</a><a href="#results">Results</a><a href="#failures">Failures</a>
+  <a href="#robustness">Robustness</a><a href="#original">Original</a><a href="#limits">Limitations</a>
+  <a href="{{repo_url}}">Code</a>
+</div></header>
+
+<main>
+<div class="wrap hero">
+  <p class="eyebrow">15.561 · HW4 · {{author}}</p>
+  <h1>Which movement was that?<br>Reading 27 actions from a wrist sensor</h1>
+  <p class="lead">A smartwatch-style sensor records 6 numbers 50 times a second. I compare a non-AI template matcher, a random forest and a 1-D convolutional network at turning those numbers into the name of the action, tested only on people the models never saw.</p>
+  {{trace_svg}}
+  <div class="tiles">
+    <div class="tile"><span class="k"><span class="swatch" style="background:var(--rf)"></span>Random forest (classical ML)</span><span class="v num">{{rf_acc_mean}}</span><span class="k">test accuracy, mean of 5 seeds</span></div>
+    <div class="tile"><span class="k"><span class="swatch" style="background:var(--cnn)"></span>1-D CNN (deep learning)</span><span class="v num">{{cnn_acc_mean}}</span><span class="k">test accuracy, mean of 5 seeds</span></div>
+    <div class="tile"><span class="k"><span class="swatch" style="background:var(--dtw)"></span>DTW template matching (non-AI)</span><span class="v num">{{dtw_acc}}</span><span class="k">test accuracy, deterministic</span></div>
+  </div>
+</div>
+
+<section id="problem"><div class="wrap">
+  <p class="eyebrow">1 · The problem</p>
+  <h2>Turning a motion trace into an activity label</h2>
+  <div class="col stack">
+    <p><strong>User.</strong> A fitness or physical-therapy app that logs what exercises a patient did, without asking them to tap a button after every set. The patient wears one inertial sensor on the right wrist (on the right thigh for the leg exercises).</p>
+    <p><strong>Input.</strong> One pre-segmented recording of a single action: a <span class="mono">T × 6</span> array (3-axis acceleration in g, 3-axis angular velocity in °/s) sampled at 50&nbsp;Hz, typically 2–6 seconds long.</p>
+    <p><strong>Output.</strong> One of 27 action labels (wave, clap, throw, tennis serve, squat, ...), its probability, and the next two most likely actions. Low-confidence answers are flagged as uncertain.</p>
+    <p><strong>Can it be done without AI?</strong> Partly. A developer could write threshold rules ("big vertical acceleration then stillness = sit down"), but 27 actions with overlapping arm motions, performed at different speeds by different people, would need hundreds of hand-tuned rules. The standard non-AI approach for gestures is <em>template matching</em>: record a reference example of each action and label new recordings by the closest reference under Dynamic Time Warping (DTW), which tolerates speed differences. I build that as the baseline. Machine learning should help because it can learn <em>which</em> parts of the signal separate similar actions (a throw from a tennis serve) and how those parts vary between people, instead of comparing whole traces point by point.</p>
+  </div>
+</div></section>
+
+<section id="data"><div class="wrap">
+  <p class="eyebrow">2 · Data</p>
+  <h2>UTD-MHAD inertial recordings</h2>
+  <div class="col stack">
+    <p>I use the inertial part of the public <a href="https://personal.utdallas.edu/~kehtar/UTD-MHAD.html">UTD Multimodal Human Action Dataset</a> (Chen, Jafari &amp; Kehtarnavaz, ICIP 2015). <span class="num">{{n_rec}}</span> recordings: 27 actions × 8 subjects (4 women, 4 men) × 4 repetitions, minus 3 corrupt files removed by the dataset authors. The sensor is a wearable IMU; recordings last {{len_min_s}}–{{len_max_s}}&nbsp;s (median {{len_med_s}}&nbsp;s). Classes are balanced (15–16 per class in each split), so plain accuracy is not skewed by class frequency. I did not collect or label new data. The labels come with the dataset, one per recording.</p>
+    <p><strong>Split by person.</strong> Subjects 1, 3, 5, 7 (<span class="num">{{n_train}}</span> recordings) are for development; subjects 2, 4, 6, 8 (<span class="num">{{n_test}}</span> recordings) are the held-out test set. This is the dataset's standard cross-subject protocol, and it is the realistic one: an app has to work for a new user, not for more repetitions by the people it was trained on.</p>
+    <p><strong>Preprocessing.</strong> Per-channel standardisation with statistics from the training subjects only. The CNN needs a fixed input length of 192 samples (3.84&nbsp;s); cross-validation chose cropping/zero-padding over resampling (see §4). The random forest and DTW use the full variable-length recording. The repository's <code>data_manifest.txt</code> holds a SHA-256 hash of every file so the exact data can be verified.</p>
+  </div>
+</div></section>
+
+<section id="models"><div class="wrap">
+  <p class="eyebrow">3 · Approaches</p>
+  <h2>Three ways to build the classifier</h2>
+  <div class="cards">
+    <div class="card">
+      <span class="tag">Non-AI baseline</span>
+      <h3><span class="swatch" style="background:var(--dtw)"></span>DTW template matching</h3>
+      <p>Store reference recordings; label a new recording with the action of the nearest reference under multivariate DTW (Sakoe–Chiba band). Nothing is trained or optimised.</p>
+      <ul class="clean">
+        <li><em>1 template per class</em>: one "registered" example per action (the class medoid). The realistic non-AI setup.</li>
+        <li><em>All templates</em>: every training recording is a reference. Strongest version; it is 1-nearest-neighbour, which some would call instance-based learning.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <span class="tag">Classical ML</span>
+      <h3><span class="swatch" style="background:var(--rf)"></span>Random forest</h3>
+      <p>500 trees on 240 hand-crafted features: mean, std, min, max, quartiles and mean absolute change of each axis and of the acceleration / rotation magnitudes, for the whole recording and for its first, middle and last third, plus axis correlations and duration.</p>
+      <p>Fast to train (seconds on a laptop), works on small data, and feature importances are inspectable. The cost: someone has to design the features.</p>
+    </div>
+    <div class="card">
+      <span class="tag">Deep learning</span>
+      <h3><span class="swatch" style="background:var(--cnn)"></span>1-D residual CNN</h3>
+      <p>The IMU branch of my earlier PG-MoE project: a stride-2 stem and 3 residual blocks reduce 192 time steps to 12, then temporal mean-pooling, LayerNorm, dropout and a linear layer. <span class="num">{{cnn_params}}</span> parameters, learned directly from the raw signal.</p>
+      <p>Learns its own features and is invariant to small time shifts, but it has about {{params_per_rec}} parameters per training recording, so it can overfit.</p>
+    </div>
+  </div>
+  <div class="col stack">
+    <p><strong>Why these three.</strong> The CNN is the model my earlier project used, so it is the natural thing to re-evaluate. The random forest is the alternative a practitioner would try first on 431 examples: deep networks usually need far more data than this to beat good hand-crafted features. DTW answers the assignment's question of whether AI is needed at all. I considered a Transformer on the raw sequence, but dropped it: in my midterm it reached only 52% on this data, against 68% for a simple CNN.</p>
+  </div>
+  <div class="tablebox"><table>
+    <thead><tr><th>Trade-off</th><th>DTW (non-AI)</th><th>Random forest</th><th>1-D CNN</th></tr></thead>
+    <tbody>
+      <tr><td>Training</td><td>none</td><td>~1 s</td><td>~20 s per model on a laptop CPU</td></tr>
+      <tr><td>Hand-engineering</td><td>distance + window</td><td>240 features designed by hand</td><td>architecture only</td></tr>
+      <tr><td>Prediction cost</td><td>DTW against every stored template; grows with the number of templates</td><td>500 shallow tree look-ups</td><td>one forward pass</td></tr>
+      <tr><td>Interpretability</td><td>"looks most like reference #k"</td><td>feature importances</td><td>opaque</td></tr>
+      <tr><td>Fixed input length</td><td>no</td><td>no</td><td>yes (192 samples)</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section id="evaluation"><div class="wrap">
+  <p class="eyebrow">4 · Evaluation protocol</p>
+  <h2>Choose on training people, test once on new people</h2>
+  <div class="flow">
+    <div>Leave-one-subject-out cross-validation on subjects 1, 3, 5, 7: train on three, validate on the fourth, rotate.</div>
+    <div>Pick every setting by mean validation accuracy: CNN input mode, augmentation, epochs; forest features per split and leaf size; DTW window.</div>
+    <div>Refit each chosen setup on all four training subjects. CNN and forest are refit with 5 random seeds.</div>
+    <div class="test">Score subjects 2, 4, 6, 8 once. No setting is changed after this.</div>
+  </div>
+  <div class="col stack">
+    <p>The CNN trains for a <em>fixed</em> number of epochs chosen in step 2; there is no early stopping on held-out people. This matters: the original project chose its best epoch by test accuracy (§8).</p>
+    <p><strong>Metrics.</strong></p>
+    <ul class="clean">
+      <li><strong>Accuracy</strong>, with a 95% bootstrap confidence interval over test recordings. The headline number is meaningful because classes are balanced.</li>
+      <li><strong>Macro-F1</strong>: the average over classes, so a model cannot hide a class it never gets right.</li>
+      <li><strong>Top-3 accuracy</strong>: relevant if the app shows three suggestions for the user to confirm.</li>
+      <li><strong>McNemar's exact test</strong> on paired predictions, to check whether a difference between two models on the same 430 recordings is larger than chance.</li>
+      <li><strong>Per-subject and per-class accuracy</strong>, and <strong>accuracy vs. coverage</strong> (how accurate the system is if it only answers when confident).</li>
+    </ul>
+  </div>
+  <details>
+    <summary>Cross-validation scores behind every choice</summary>
+    {{cv_table}}
+  </details>
+</div></section>
+
+<section id="results"><div class="wrap">
+  <p class="eyebrow">5 · Results</p>
+  <h2>Machine learning beats template matching; the CNN does not beat the forest</h2>
+  {{bars}}
+  {{results_table}}
+  <div class="col stack">
+    <p><strong>ML vs. non-AI.</strong> The random forest is right on {{rf_vs_dtw_gain}} more test recordings than the best DTW matcher (McNemar p&nbsp;=&nbsp;{{p_rf_dtw}}), and the CNN on {{cnn_vs_dtw_gain}} more (p&nbsp;=&nbsp;{{p_cnn_dtw}}). The realistic non-AI setup, one registered example per action, reaches only {{dtw1_acc}}.</p>
+    <p><strong>Deep vs. classical.</strong> The CNN and the forest are statistically tied (CNN-only correct {{cnn_only}}, forest-only correct {{rf_only}}, p&nbsp;=&nbsp;{{p_cnn_rf}}). Cross-validation had already ranked them this way ({{cv_rf}} vs {{cv_cnn}}). With 431 training recordings, learning features from the raw signal brings no accuracy gain over well-chosen statistics, and costs an order of magnitude more training time.</p>
+    <p><strong>Which model I pick.</strong> My rule, fixed before testing, was "highest cross-validation accuracy wins". That makes the <strong>random forest</strong> the primary model, and it is the default in <code>predict.py</code>. The robustness tests in §7, run afterwards, show the forest breaks down under sensor noise while the CNN does not. A deployment on cheap, noisy hardware should therefore prefer the CNN. I report this as a post-hoc observation rather than changing the selection.</p>
+    <p><strong>Complementarity.</strong> On {{oracle}} of test recordings at least one of the two ML models is right, so their errors only partly overlap. An ensemble is a natural next step, but it was not part of the pre-specified plan, so I do not report a test number for it.</p>
+  </div>
+  <figure><div class="plate"><img src="figures/accuracy_comparison.png" alt="Horizontal bar chart of test accuracy with 95% confidence intervals: CNN {{cnn_acc_seed0}}, random forest {{rf_acc_seed0}}, DTW all templates {{dtw_acc}}, DTW one template per class {{dtw1_acc}}, majority class {{maj_acc}}."></div>
+  <figcaption>Static version of the chart above (seed 0 models), as produced by <code>scripts/06_make_figures.py</code>.</figcaption></figure>
+</div></section>
+
+<section id="failures"><div class="wrap">
+  <p class="eyebrow">6 · Where it fails</p>
+  <h2>Short, similar right-arm movements</h2>
+  <div class="col stack">
+    <p>All three methods do well on whole-body and repetitive actions (walking, jogging, squats, lunges, sit/stand, clapping, drawing circles). They fail on brief right-arm actions whose wrist motion is nearly the same: <strong>catch</strong> (forest {{rf_catch}}, CNN {{cnn_catch}}), <strong>throw</strong>, <strong>tennis serve</strong>, <strong>knock</strong>, and <strong>draw triangle</strong> vs. <strong>draw X</strong>. The most frequent CNN confusions are {{top_confusions}}. Seen from the wrist, these pairs differ mainly in arm posture, which an IMU barely measures. This is the same weakness that motivated adding video in my original project.</p>
+    <p>Accuracy also varies by person: CNN {{cnn_subj_range}}, forest {{rf_subj_range}} across the four test subjects. With only 4 test subjects, this spread is the best available estimate of how much a new user's experience could differ.</p>
+    <p><strong>Using confidence.</strong> If the forest answers only its {{cov80}} most confident recordings, accuracy on those rises to {{acc_at_cov80}}. To reach 95% accuracy, it can answer {{cov_at_95}} of recordings and has to defer the rest to the user. <code>predict.py</code> flags a prediction as <em>uncertain</em> when its probability is below a threshold set by cross-validation on the training subjects: the level below which predictions there were wrong more often than right ({{thr_rf}} for the forest). On the test subjects the forest flags {{rf_flag_frac}} of recordings; those are right only {{rf_flag_acc}} of the time, against {{rf_ans_acc}} for the rest. The same rule hardly ever fires for the CNN (threshold {{thr_cnn}}, {{cnn_flag_frac}} flagged): the network gives high probabilities even when it is wrong, so its confidence is a poor guide to when to ask the user.</p>
+  </div>
+  <figure><div class="plate"><img src="figures/per_class_recall.png" alt="Dot plot of per-class recall for CNN, random forest and DTW across 27 actions, sorted by CNN recall; draw triangle, throw, catch and tennis serve are lowest."></div>
+  <figcaption>Per-class recall on the test subjects (16 recordings per class, so each dot moves in steps of 6.25 points).</figcaption></figure>
+  <figure><div class="plate"><img src="figures/confusion_cnn.png" alt="Confusion matrix of the CNN on the test subjects; off-diagonal counts are concentrated among throw, catch, tennis serve, knock and push."></div>
+  <figcaption>CNN confusion matrix (rows = true action, normalised; numbers are off-diagonal counts).</figcaption></figure>
+  <figure><div class="plate"><img src="figures/risk_coverage.png" alt="Accuracy against fraction of recordings answered, for CNN and random forest; accuracy rises as the systems answer only their most confident predictions."></div>
+  <figcaption>Accuracy when each model answers only its most confident fraction of test recordings.</figcaption></figure>
+</div></section>
+
+<section id="robustness"><div class="wrap">
+  <p class="eyebrow">7 · Robustness and error handling</p>
+  <h2>What happens with messy input</h2>
+  <div class="col stack">
+    <p><strong>Perturbed but valid input.</strong> I corrupted the test recordings in realistic ways and re-scored the unchanged models. With 430 recordings, differences under about 3 points are within noise.</p>
+    <ul class="clean">
+      <li><strong>Sensor noise</strong> (Gaussian, σ as a fraction of each channel's spread): the forest collapses from {{rob_clean_rf}} to {{rob_noise50_rf}} at σ&nbsp;=&nbsp;0.5, because its min/max/rate-of-change features are dominated by noise. The CNN drops to {{rob_noise50_cnn}}; DTW is unaffected ({{rob_noise50_dtw}}).</li>
+      <li><strong>Segmentation that cuts off the last 30%</strong>: the CNN keeps {{rob_trunc30_cnn}}, since it only looks at the first 3.8&nbsp;s anyway. The forest ({{rob_trunc30_rf}}) and DTW ({{rob_trunc30_dtw}}) suffer because duration and the end of the movement are part of what they compare.</li>
+      <li><strong>Performing 25% slower</strong>: the CNN loses the most ({{rob_slow_cnn}}), the price of its fixed 192-sample window.</li>
+      <li><strong>5–10% dropped samples</strong> (repaired by interpolation) and <strong>±20% gyroscope gain error</strong>: all methods change by under 3 points.</li>
+    </ul>
+  </div>
+  <figure><div class="plate"><img src="figures/robustness.png" alt="Grouped bar chart of test accuracy under perturbations for CNN, random forest and DTW; the random forest falls to {{rob_noise50_rf}} under heavy noise."></div>
+  <figcaption>Test accuracy under synthetic perturbations (<code>scripts/05_robustness.py</code>).</figcaption></figure>
+  <div class="col stack">
+    <p><strong>Invalid input.</strong> Every recording passes through <code>validate_signal()</code> before any model sees it. It never crashes on bad input: it either repairs the problem or rejects the input with a message explaining what is wrong. Short gaps are interpolated; anything that cannot be repaired safely is refused. The same checks run in <code>predict.py</code>, which exits with status 2 and the message below. 21 unit tests cover these cases.</p>
+  </div>
+  {{invalid_table}}
+</div></section>
+
+<section id="original"><div class="wrap">
+  <p class="eyebrow">8 · Revisiting the original project</p>
+  <h2>The reported 82.3% was a best-case number</h2>
+  <div class="col stack">
+    <p>My earlier PG-MoE project reported 82.33% for this IMU network. Its training script evaluated on the <em>test</em> subjects after every epoch and kept the best epoch. That turns the test set into a validation set, and the reported number is optimistically biased. I re-ran that protocol exactly (no standardisation, no dropout, 80 epochs) with 5 seeds:</p>
+    <ul class="clean">
+      <li>Best epoch chosen on test (the original protocol): <strong class="num">{{leak_best}}</strong>. Seed {{leak_match_seed}} gives <span class="num">{{leak_match_acc}}</span>, the same number as the original report.</li>
+      <li>Last epoch, with no peeking: <strong class="num">{{leak_final}}</strong>.</li>
+      <li>The same network with training-set standardisation, dropout and 40 epochs chosen by cross-validation: <strong class="num">{{cnn_acc_mean_pm}}</strong>.</li>
+    </ul>
+    <p>So the bias from peeking was modest here, about {{leak_gap}} points, because the curve is flat after epoch 15. The reported 82.3% is the luckiest seed at its luckiest epoch. Honest model selection did more than remove the bias: cross-validation showed that 80 epochs overfit (40 epochs: {{cv_cnn40}} vs 80: {{cv_cnn80}} in CV), and fixing that improved the real result.</p>
+  </div>
+  <figure><div class="plate"><img src="figures/leakage_curves.png" alt="Test accuracy per epoch for 5 seeds of the original protocol; best epochs (orange) sit about one point above final epochs (blue); the dashed line marks the 82.3% originally reported."></div>
+  <figcaption>Test accuracy after each epoch under the original protocol. Picking the orange points requires looking at the test set.</figcaption></figure>
+</div></section>
+
+<section id="limits"><div class="wrap">
+  <p class="eyebrow">9 · Limitations</p>
+  <h2>What these numbers do not show</h2>
+  <ul class="clean col">
+    <li><strong>Eight people.</strong> All test numbers come from 4 people in one lab. The confidence intervals (±3–4 points) cover sampling of recordings, not of people; a new population (older patients, left-handed users) could differ more.</li>
+    <li><strong>Pre-segmented actions.</strong> Each recording contains exactly one action. A real app must first find where an action starts and stops in a continuous stream; that step is not built or evaluated here, and the truncation test suggests errors there would hurt.</li>
+    <li><strong>Closed set.</strong> The models always answer with one of the 27 actions. A movement outside the list (scratching your head) gets a wrong label, softened only by the low-confidence flag.</li>
+    <li><strong>Small search.</strong> Cross-validation compared a handful of settings with one seed per fold. A larger search might move the CNN or forest by a point or two, but the two are separated by much less than their uncertainty.</li>
+    <li><strong>Synthetic corruptions.</strong> The robustness tests simulate noise and timing errors; they are not recordings from a cheaper sensor.</li>
+    <li><strong>One sensor position.</strong> The sensor is always on the right wrist (thigh for leg actions). Wearing it elsewhere would need new training data.</li>
+  </ul>
+</div></section>
+
+<section id="reproduce"><div class="wrap">
+  <p class="eyebrow">10 · Reproduce</p>
+  <h2>Every number here comes from the scripts</h2>
+  <div class="col stack">
+    <p>The code, results files and instructions are at <a href="{{repo_url}}">{{repo_url_text}}</a>. All numbers on this page are inserted from <code>results/*.json</code> by <code>scripts/07_build_webpage.py</code>. The whole pipeline runs on a laptop CPU in about half an hour.</p>
+  </div>
+<pre>pip install -r requirements.txt
+# put UTD-MHAD Inertial/*.mat in data/UTD-MHAD/Inertial (see README)
+bash run_all.sh
+python predict.py data/UTD-MHAD/Inertial/a17_s2_t1_inertial.mat --method cnn</pre>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <p>{{author}} · 15.561 Fall 2026 · Data: UTD-MHAD (Chen, Jafari &amp; Kehtarnavaz, 2015).</p>
+  <p>Built with the help of an AI coding agent (Claude Code); the separate reflection report describes how it was used. Page built {{build_date}}.</p>
+</div></footer>
+</body>
+</html>

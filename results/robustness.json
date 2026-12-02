@@ -1,0 +1,145 @@
+{
+ "scenarios": [
+  {
+   "kind": "clean",
+   "level": null,
+   "cnn": 0.8488372093023255,
+   "random_forest": 0.8558139534883721,
+   "dtw_all": 0.7906976744186046
+  },
+  {
+   "kind": "noise",
+   "level": 0.1,
+   "cnn": 0.8488372093023255,
+   "random_forest": 0.8534883720930233,
+   "dtw_all": 0.786046511627907
+  },
+  {
+   "kind": "noise",
+   "level": 0.25,
+   "cnn": 0.8604651162790697,
+   "random_forest": 0.6232558139534884,
+   "dtw_all": 0.7930232558139535
+  },
+  {
+   "kind": "noise",
+   "level": 0.5,
+   "cnn": 0.7674418604651163,
+   "random_forest": 0.39767441860465114,
+   "dtw_all": 0.8116279069767441
+  },
+  {
+   "kind": "missing",
+   "level": 0.05,
+   "cnn": 0.8465116279069768,
+   "random_forest": 0.858139534883721,
+   "dtw_all": 0.7930232558139535
+  },
+  {
+   "kind": "missing",
+   "level": 0.1,
+   "cnn": 0.8441860465116279,
+   "random_forest": 0.8604651162790697,
+   "dtw_all": 0.7906976744186046
+  },
+  {
+   "kind": "truncate",
+   "level": 0.15,
+   "cnn": 0.8604651162790697,
+   "random_forest": 0.8488372093023255,
+   "dtw_all": 0.7558139534883721
+  },
+  {
+   "kind": "truncate",
+   "level": 0.3,
+   "cnn": 0.8511627906976744,
+   "random_forest": 0.7372093023255814,
+   "dtw_all": 0.6930232558139535
+  },
+  {
+   "kind": "speed",
+   "level": 0.8,
+   "cnn": 0.8023255813953488,
+   "random_forest": 0.8465116279069768,
+   "dtw_all": 0.8116279069767441
+  },
+  {
+   "kind": "speed",
+   "level": 1.25,
+   "cnn": 0.8325581395348837,
+   "random_forest": 0.8511627906976744,
+   "dtw_all": 0.7953488372093023
+  },
+  {
+   "kind": "gyro_scale",
+   "level": 0.8,
+   "cnn": 0.8302325581395349,
+   "random_forest": 0.8441860465116279,
+   "dtw_all": 0.7744186046511627
+  },
+  {
+   "kind": "gyro_scale",
+   "level": 1.2,
+   "cnn": 0.8604651162790697,
+   "random_forest": 0.8534883720930233,
+   "dtw_all": 0.8348837209302326
+  }
+ ],
+ "invalid_inputs": [
+  {
+   "case": "wrong number of channels (T x 3)",
+   "accepted": false,
+   "message": "input: expected 6 channels (3 accel + 3 gyro), got shape (150, 3)"
+  },
+  {
+   "case": "too short (10 samples)",
+   "accepted": false,
+   "message": "input: only 10 samples (< 30, i.e. < 0.6 s at 50 Hz)"
+  },
+  {
+   "case": "too long (60 s continuous stream)",
+   "accepted": false,
+   "message": "input: 3000 samples (> 1000); segment the stream into single actions first"
+  },
+  {
+   "case": "constant signal (sensor disconnected)",
+   "accepted": false,
+   "message": "input: signal is constant (sensor disconnected?)"
+  },
+  {
+   "case": "contains +inf",
+   "accepted": false,
+   "message": "input: contains infinite values"
+  },
+  {
+   "case": "40% values missing",
+   "accepted": false,
+   "message": "input: 40% of values missing (limit 10%)"
+  },
+  {
+   "case": "wrong units (accel in m/s^2 ~ 9.8x)",
+   "accepted": false,
+   "message": "input: values outside sensor range (accel in g, gyro in deg/s expected)"
+  },
+  {
+   "case": "non-numeric",
+   "accepted": false,
+   "message": "input: not numeric (could not convert string to float: 'a')"
+  },
+  {
+   "case": "1-D array",
+   "accepted": false,
+   "message": "input: expected a 2-D array (time x 6), got shape (900,)"
+  },
+  {
+   "case": "transposed (6 x T) - accepted",
+   "accepted": true,
+   "message": "accepted, shape (150, 6)"
+  },
+  {
+   "case": "3% missing - repaired",
+   "accepted": true,
+   "message": "accepted, shape (150, 6)"
+  }
+ ]
+}

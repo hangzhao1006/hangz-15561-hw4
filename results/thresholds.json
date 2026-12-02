@@ -1,0 +1,14 @@
+{
+ "cnn": {
+  "threshold": 0.297,
+  "cv_fraction_flagged": 0.002320185614849188,
+  "cv_acc_flagged": 0.0,
+  "cv_acc_answered": 0.8697674418604651
+ },
+ "random_forest": {
+  "threshold": 0.216,
+  "cv_fraction_flagged": 0.10904872389791183,
+  "cv_acc_flagged": 0.48936170212765956,
+  "cv_acc_answered": 0.921875
+ }
+}
