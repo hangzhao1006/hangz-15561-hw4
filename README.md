@@ -46,8 +46,12 @@ pip install -r requirements.txt
 
 ### 1. Get the data
 
-UTD-MHAD (Chen, Jafari & Kehtarnavaz, ICIP 2015) is free for research use.
-Download **Inertial.zip** from the official page
+The 861 inertial recordings used here are **included in this repository** under
+`data/UTD-MHAD/Inertial/` (6.8 MB), so no download is needed. They come from
+UTD-MHAD (Chen, Jafari & Kehtarnavaz, ICIP 2015), which is free for research use;
+please cite the paper below if you reuse them.
+
+To use a fresh copy instead, download **Inertial.zip** from the official page
 <https://personal.utdallas.edu/~kehtar/UTD-MHAD.html> and unzip it so the files sit at
 
 ```
@@ -59,7 +63,6 @@ If the official site is unavailable, the same 861 files are mirrored at
 <https://github.com/sanjeetarya001/UTD_MHAD_Dataset> (folder `Inertial/`).
 `scripts/01_check_data.py` checks every file against the SHA-256 list in
 `data_manifest.txt`, so you can confirm you have exactly the data behind the reported numbers.
-The dataset itself is not committed to this repository.
 
 ### 2. Run everything
 
